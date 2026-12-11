@@ -412,7 +412,8 @@ const chartRenderer = (() => {
         // Keep text outside the quote/cards even though the compressed curve runs behind them.
         const labelAnchor = { x: anchor.x, y: value === maxPrice ? lanes.high : lanes.low };
         const label = GoldChartLayout.label(labelAnchor, backgroundCtx.measureText(text).width, width, safeArea,
-          [canvasBounds(fullscreenButton), canvasBounds(document.getElementById('assetSwitchButton'))], fontSize);
+          [canvasBounds(fullscreenButton), canvasBounds(document.getElementById('assetSwitchButton')),
+            canvasBounds(document.getElementById('autoSwitchButton'))], fontSize);
         backgroundCtx.strokeStyle = '#e35b60';
         backgroundCtx.fillStyle = '#e35b60';
         backgroundCtx.lineWidth = 1.5;
@@ -840,6 +841,78 @@ changeCards.forEach((card) => {
 
 updateCardSelectionUI();
 
+const autoSwitch = (() => {
+  const button = document.getElementById('autoSwitchButton');
+  let timer = null;
+  let session = 0;
+  let pending = null;
+
+  async function compare() {
+    if (document.hidden || document.querySelector('dialog[open]')) {
+      pending = null;
+      return;
+    }
+    const run = session;
+    const now = Date.now();
+    const results = await Promise.allSettled([
+      fetchPayload('/price?currency=cny&unit=grams&period=day'),
+      fetchPayload('/api/market?asset=bitcoin&symbol=BTC-USD')
+    ]);
+    if (run !== session) return;
+    if (document.hidden || document.querySelector('dialog[open]') ||
+        results.some(result => result.status === 'rejected' || result.value.updateFailed)) {
+      pending = null;
+      return;
+    }
+    const [gold, bitcoin] = results.map((result, index) => {
+      try {
+        const points = index === 0 ? GoldPriceModel.series(result.value) :
+          MarketPriceModel.parse(result.value, MarketPriceModel.assets.bitcoin).points;
+        return MarketPriceModel.sixHourMove(points, now);
+      } catch (_) { return null; }
+    });
+
+    const current = currentAsset.type;
+    const candidate = current === 'gold' ? 'bitcoin' : current === 'bitcoin' ? 'gold' :
+      (gold ?? -1) >= (bitcoin ?? -1) ? 'gold' : 'bitcoin';
+    const scores = { gold, bitcoin };
+    const move = scores[candidate];
+    const leads = move !== null && move >= 0.3 &&
+      (scores[current] == null || move >= scores[current] + 0.2);
+    if (leads && pending === candidate) {
+      pending = null;
+      selectAsset(MarketPriceModel.assets[candidate]);
+    } else {
+      pending = leads ? candidate : null;
+    }
+  }
+
+  function stop() {
+    session++;
+    clearInterval(timer);
+    timer = null;
+    pending = null;
+    button.setAttribute('aria-pressed', 'false');
+    button.textContent = '自动切换';
+  }
+
+  button.addEventListener('click', event => {
+    event.stopPropagation();
+    if (timer !== null) {
+      stop();
+      return;
+    }
+    button.setAttribute('aria-pressed', 'true');
+    button.textContent = '自动切换中';
+    timer = setInterval(compare, 5 * 60_000);
+    compare();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { session++; pending = null; }
+  });
+  return { stop };
+})();
+
 // Keep the selector separate from the ambient display and preserve the last choice.
 (() => {
   const dialog = document.getElementById('assetDialog');
@@ -870,6 +943,7 @@ updateCardSelectionUI();
       stocks = [asset.symbol, ...stocks.filter(item => item !== asset.symbol)].slice(0, 20);
       try { localStorage.setItem('market-stocks', JSON.stringify(stocks)); } catch (_) {}
       error.textContent = '';
+      autoSwitch.stop();
       selectAsset(asset);
       renderStocks();
       close();
@@ -889,6 +963,7 @@ updateCardSelectionUI();
     if (event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) close();
   });
   document.querySelectorAll('[data-asset]').forEach(button => button.addEventListener('click', () => {
+    autoSwitch.stop();
     selectAsset(MarketPriceModel.assets[button.dataset.asset]);
     close();
   }));

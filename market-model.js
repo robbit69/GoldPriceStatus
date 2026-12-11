@@ -10,6 +10,20 @@
       return asset.type === 'bitcoin' && Math.abs(value) >= 1000
         ? `${(value / 1000).toFixed(1)}K` : value.toFixed(2);
     },
+    sixHourMove(points, now = Date.now()) {
+      const minute = 60000;
+      const window = 90 * minute;
+      const medianAt = end => {
+        const sample = points.filter(([time]) => time > end - window && time <= end);
+        if (sample.length < 3 || end - sample.at(-1)[0] > 45 * minute) return null;
+        const prices = sample.map(([, price]) => price).sort((a, b) => a - b);
+        const middle = Math.floor(prices.length / 2);
+        return prices.length % 2 ? prices[middle] : (prices[middle - 1] + prices[middle]) / 2;
+      };
+      const recent = medianAt(now);
+      const previous = medianAt(now - 6 * 60 * minute);
+      return recent === null || previous === null ? null : Math.abs(recent / previous - 1) * 100;
+    },
     stock(input, market = 'auto') {
       let symbol = String(input || '').trim().toUpperCase();
       if (market === 'HK' && /^\d{1,5}$/.test(symbol)) symbol = symbol.padStart(4, '0') + '.HK';

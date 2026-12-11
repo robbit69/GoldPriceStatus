@@ -105,3 +105,45 @@ test('Bitcoin outage retains only its own price and history', async () => {
   assert.match(nodes['.status'].textContent, /更新失败.*保留/);
   assert.equal(JSON.stringify(context.cachedSeriesByPeriod), history);
 });
+
+test('auto switch requires two qualifying comparisons and stops on demand', async () => {
+  const { context, nodes } = page();
+  const source = fs.readFileSync('script.js', 'utf8');
+  const now = Date.now();
+  const samples = (base, current) => [-420, -390, -365, -60, -30, -5]
+    .map((minutes, index) => [now + minutes * 60000, index < 3 ? base : current]);
+  context.fetch = async url => ({ ok: true, json: async () => url.includes('/api/market')
+    ? { ...marketPayload(), series: samples(80000, 81000) }
+    : payload(samples(930, 931)) });
+  let tick;
+  let press;
+  const selected = [];
+  context.setInterval = callback => { tick = callback; return 1; };
+  context.clearInterval = () => { tick = null; };
+  context.selectAsset = asset => selected.push(asset.type);
+  context.document.addEventListener = () => {};
+  context.document.querySelector = () => null;
+  const button = context.document.getElementById('autoSwitchButton');
+  button.addEventListener = (_, callback) => { press = callback; };
+  vm.runInContext(source.slice(source.indexOf('const autoSwitch ='), source.indexOf('// Keep the selector separate')), context);
+
+  press({ stopPropagation() {} });
+  await flush();
+  assert.equal(nodes['#autoSwitchButton'].textContent, '自动切换中');
+  assert.deepEqual(selected, []);
+  await tick();
+  assert.deepEqual(selected, ['bitcoin']);
+
+  press({ stopPropagation() {} });
+  assert.equal(tick, null);
+  assert.equal(button.textContent, '自动切换');
+});
+
+test('six hour comparison ignores a single outlier and excludes old data', () => {
+  const now = Date.now();
+  const model = require('../market-model.js');
+  const points = [-420, -390, -365, -60, -30, -5]
+    .map((minutes, index) => [now + minutes * 60000, index === 5 ? 120 : 100]);
+  assert.equal(model.sixHourMove(points, now), 0);
+  assert.equal(model.sixHourMove(points, now + 120 * 60000), null);
+});

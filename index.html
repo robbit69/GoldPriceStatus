@@ -78,8 +78,8 @@
     .wake-note { display: none; font-size: 11px; color: var(--muted-color); }
     .fullscreen .wake-note:not(:empty) { display: block; }
     /* 全屏闲置：按钮淡化但仍可点，触摸任意处恢复 */
-    #assetSwitchButton, #fullscreenButton { transition: opacity .6s ease; }
-    .fullscreen.idle #assetSwitchButton, .fullscreen.idle #fullscreenButton { opacity: .14; }
+    #assetSwitchButton, #fullscreenButton, #autoSwitchButton { transition: opacity .6s ease; }
+    .fullscreen.idle #assetSwitchButton, .fullscreen.idle #fullscreenButton, .fullscreen.idle #autoSwitchButton { opacity: .14; }
     .fullscreen.idle { cursor: none; }
     .container { transition: translate 2s ease; }
     .price-unit { font-size: .25em; font-weight: 500; letter-spacing: 0; opacity: .78; }
@@ -115,7 +115,7 @@
     .indicator { position: absolute; top: 12px; right: 12px; width: 5px; height: 5px; border-radius: 50%; background: #a3987940; }
     .change-card.active .indicator { background: #d4af37; }
     button:focus-visible, .change-card:focus-visible { outline: 2px solid #d4af37; outline-offset: 4px; }
-    #assetSwitchButton, #fullscreenButton {
+    #assetSwitchButton, #fullscreenButton, #autoSwitchButton {
       position: absolute; z-index: 1000; box-sizing: border-box;
       min-height: 44px; padding: 8px 16px; border-radius: 999px;
       border: 1px solid var(--control-border); background: var(--control-background);
@@ -123,6 +123,11 @@
       cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
     }
     #assetSwitchButton { top: calc(var(--safe-top) + 4px); left: calc(var(--safe-left) + 12px); max-width: 45%; }
+    #autoSwitchButton {
+      left: calc(var(--safe-left) + 12px); bottom: calc(var(--safe-bottom) + 4px);
+      padding-inline: 12px;
+    }
+    #autoSwitchButton[aria-pressed="true"] { border-color: #d4af37; color: var(--price-color); }
     #fullscreenButton { width: 96px; min-height: 48px; bottom: calc(var(--safe-bottom) + 12px); left: 50%; transform: translateX(-50%);
       touch-action: none; -webkit-user-select: none; user-select: none; }
     #assetSwitchButton:active, #fullscreenButton:active { border-color: #d4af37; }
@@ -239,6 +244,7 @@
     </div>
     <div class="asset-source">World Gold Council · CNY/克</div>
   </div>
+  <button id="autoSwitchButton" type="button" aria-pressed="false" title="每 5 分钟比较黄金和比特币的 6 小时波动">自动切换</button>
   <button id="assetSwitchButton" aria-haspopup="dialog" aria-controls="assetDialog">黄金 ▾</button>
   <dialog id="assetDialog" aria-labelledby="assetDialogTitle">
     <div class="dialog-heading"><h2 id="assetDialogTitle">切换行情</h2><button id="closeAssetDialog" aria-label="关闭">×</button></div>
@@ -261,8 +267,8 @@
   <!-- 全屏按钮，悬浮在底部居中 -->
   <button id="fullscreenButton" type="button" aria-pressed="false">全屏</button>
   <script src="price-model.js?v=20260914"></script>
-  <script src="market-model.js?v=20261009-mobile2"></script>
+  <script src="market-model.js?v=20261211-auto"></script>
   <script src="chart-layout.js?v=20261009-touch3"></script>
-  <script src="script.js?v=20261027-ambient1"></script>
+  <script src="script.js?v=20261211-auto"></script>
 </body>
 </html> 
