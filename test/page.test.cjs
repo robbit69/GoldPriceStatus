@@ -106,7 +106,7 @@ test('Bitcoin outage retains only its own price and history', async () => {
   assert.equal(JSON.stringify(context.cachedSeriesByPeriod), history);
 });
 
-test('auto switch requires two qualifying comparisons and stops on demand', async () => {
+test('longer periods pause auto switching and day resumes with fresh comparisons', async () => {
   const { context, nodes } = page();
   const source = fs.readFileSync('script.js', 'utf8');
   const now = Date.now();
@@ -130,6 +130,23 @@ test('auto switch requires two qualifying comparisons and stops on demand', asyn
   press({ stopPropagation() {} });
   await flush();
   assert.equal(nodes['#autoSwitchButton'].textContent, '自动切换中');
+  assert.deepEqual(selected, []);
+  const inFlight = tick();
+  const pickPeriod = period => {
+    context.selectedPeriod = period;
+    vm.runInContext('autoSwitch.syncPeriod()', context);
+  };
+  for (const period of ['week', 'month']) {
+    pickPeriod(period);
+    assert.equal(tick, null);
+    assert.equal(button.textContent, '自动切换已暂停');
+  }
+  await inFlight;
+  assert.deepEqual(selected, []);
+
+  pickPeriod('day');
+  await flush();
+  assert.equal(button.textContent, '自动切换中');
   assert.deepEqual(selected, []);
   await tick();
   assert.deepEqual(selected, ['bitcoin']);

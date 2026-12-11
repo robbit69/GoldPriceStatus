@@ -48,6 +48,7 @@ function setSelectedPeriod(period) {
   selectedPeriod = period;
   updateCardSelectionUI();
   chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, true);
+  autoSwitch.syncPeriod();
 }
 
 // 功能：管理布局高度并彻底关闭滚动
@@ -713,11 +714,8 @@ const changeBoardRenderer = (() => {
     if (!Array.isArray(dataPoints) || dataPoints.length === 0) {
       return null;
     }
-    // 同一来源的更新报价晚于曲线末点时，用它作为终点；没有曲线的周期仍显示暂无数据。
-    const tail = dataPoints[dataPoints.length - 1];
-    if (latestQuote && Number.isFinite(latestQuote.price) && latestQuote.timestamp > tail[0]) {
-      dataPoints = [...dataPoints, [latestQuote.timestamp, latestQuote.price]];
-    }
+    // 起点来自该周期的历史曲线，终点使用看板显示的当前报价。
+    const latestPrice = latestQuote?.price ?? dataPoints.at(-1)[1];
 
     const startTime = now - duration;
 
@@ -733,13 +731,6 @@ const changeBoardRenderer = (() => {
       }
       baselinePrice = price;
       baselineTimestamp = timestamp;
-    }
-
-    const latestPoint = dataPoints[dataPoints.length - 1];
-    const latestPrice = latestPoint ? latestPoint[1] : null;
-
-    if (baselinePrice == null || latestPrice == null) {
-      return null;
     }
 
     const changeValue = latestPrice - baselinePrice;
@@ -843,6 +834,7 @@ updateCardSelectionUI();
 
 const autoSwitch = (() => {
   const button = document.getElementById('autoSwitchButton');
+  let enabled = false;
   let timer = null;
   let session = 0;
   let pending = null;
@@ -887,30 +879,34 @@ const autoSwitch = (() => {
     }
   }
 
-  function stop() {
+  function syncPeriod() {
     session++;
     clearInterval(timer);
     timer = null;
     pending = null;
-    button.setAttribute('aria-pressed', 'false');
-    button.textContent = '自动切换';
+    const active = enabled && selectedPeriod === 'day';
+    button.setAttribute('aria-pressed', String(enabled));
+    button.textContent = active ? '自动切换中' : enabled ? '自动切换已暂停' : '自动切换';
+    if (active) {
+      timer = setInterval(compare, 5 * 60_000);
+      compare();
+    }
+  }
+
+  function stop() {
+    enabled = false;
+    syncPeriod();
   }
 
   button.addEventListener('click', event => {
     event.stopPropagation();
-    if (timer !== null) {
-      stop();
-      return;
-    }
-    button.setAttribute('aria-pressed', 'true');
-    button.textContent = '自动切换中';
-    timer = setInterval(compare, 5 * 60_000);
-    compare();
+    enabled = !enabled;
+    syncPeriod();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { session++; pending = null; }
   });
-  return { stop };
+  return { stop, syncPeriod };
 })();
 
 // Keep the selector separate from the ambient display and preserve the last choice.
