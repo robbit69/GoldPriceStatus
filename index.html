@@ -208,21 +208,105 @@
       .asset-label { font-size: 12px; }
       .asset-source { font-size: 10px; }
     }
+    /* Reading mode: one quote, one dedicated trend, one range selector. */
+    :root {
+      --ink: #252721; --muted-color: #596257; --price-color: var(--ink);
+      --accent: #82621e; --rail: #35443329; --surface: #fcfbf6;
+      --control-background: #fcfbf6; --control-border: #35443330;
+      --change-up-color: #a42c3d; --change-down-color: #087054;
+      --change-neutral-color: #5b6358;
+    }
+    body:not(.fullscreen) { background-image: radial-gradient(ellipse at 45% -20%, #fffdf3, transparent 80%), linear-gradient(140deg, #f6f5ec, #e8eee5); }
+    .container { color: var(--ink); }
+    body:not(.fullscreen) .container { max-width: 880px; width: calc(100% - 40px); gap: clamp(6px, 1.4vh, 15px); }
+    .asset-label { letter-spacing: .15em; }
+    body:not(.fullscreen) .asset-label { color: var(--accent); }
+    body:not(.fullscreen) .price { font-size: clamp(38px, min(10vw, 12vh), 104px); font-weight: 680; letter-spacing: -.055em; }
+    .price-unit { margin-inline-start: .18em; color: var(--muted-color); }
+    .status.active { color: var(--change-down-color); }
+    .status.stopped { color: var(--change-up-color); }
+    .quote-meta { gap: 4px 12px; }
+    .status { border-radius: 30px; padding: 2px 8px; background: #69756412; }
+    .history-status { color: #8c451c; }
+    .trend { width: 100%; text-align: left; min-width: 0; }
+    .trend-head, .trend-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .trend-head { padding: 0 4px 5px; border-bottom: 1px solid var(--rail); }
+    .trend-head h2 { margin: 0; font-size: 14px; color: var(--ink); }
+    .trend-stats, .trend-foot { font-size: 11px; color: var(--muted-color); font-variant-numeric: tabular-nums; }
+    .trend-stats { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: end; }
+    .trend-window { position: relative; height: clamp(74px, 22vh, 220px); }
+    .trend-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: 13px; color: var(--muted-color); }
+    .trend-empty[hidden] { display: none; }
+    .trend-foot { border-top: 1px solid var(--rail); padding: 4px 4px 0; min-height: 1em; }
+    .fullscreen .trend { display: none; }
+    .change-board { gap: 0; border: 1px solid var(--rail); border-radius: 12px; box-sizing: border-box; }
+    .change-card { font: inherit; gap: 4px; padding: 9px 5px; border: 0; border-radius: 0; background: transparent;
+      box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; min-height: 48px; }
+    .change-card:first-child { border-radius: 11px 0 0 11px; }
+    .change-card:last-child { border-radius: 0 11px 11px 0; }
+    .change-card + .change-card { border-inline-start: 1px solid var(--rail); }
+    .change-card.active { background: #a0822315; box-shadow: inset 0 -2px 0 var(--accent); }
+    .change-card .period { font-size: 12px; }
+    .change-value { font-size: clamp(16px, 3.2vw, 25px); }
+    .change-line:last-child { font-size: .67em; }
+    .change-extra { font-size: 10px; }
+    .indicator { display: none; }
+    .asset-source { text-align: center; }
+    #assetSwitchButton, #fullscreenButton, #autoSwitchButton { color: var(--muted-color); }
+    body:not(.fullscreen) #assetSwitchButton { left: calc(var(--safe-left) + 16px); top: calc(var(--safe-top) + 8px); }
+    body:not(.fullscreen) #autoSwitchButton { left: calc(var(--safe-left) + 16px); bottom: calc(var(--safe-bottom) + 6px); }
+    #assetDialog { background: #fcfbf6; color: #252721; border-color: #35443333; }
+    .fullscreen { --ink: #f4f1e7; --accent: #d4af59; --rail: #ffffff28; }
+    .fullscreen .change-card { background: #12110cd9; border-color: var(--rail); }
+    .fullscreen .change-card.active { background: #282114e8; box-shadow: inset 0 -2px 0 var(--accent); }
+    .fullscreen.idle :is(#assetSwitchButton, #autoSwitchButton, #fullscreenButton):focus-visible { opacity: 1; }
+    @media (max-width: 600px) and (orientation: portrait) {
+      body:not(.fullscreen) .container { width: calc(100% - 24px); gap: 11px; }
+      body:not(.fullscreen) .price { font-size: min(18vw, 10vh); }
+      .price-unit { margin-inline-start: 0; }
+      .trend-window { height: clamp(80px, 24vh, 200px); }
+      .change-lines { gap: 2px; }
+      .quote-meta { flex-direction: row; }
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .asset-label { display: block; font-size: 11px; }
+      body:not(.fullscreen) .price { font-size: min(9vw, calc(var(--app-height) * .145)); }
+      body:not(.fullscreen) .container { width: min(66%, 880px); gap: 4px; }
+      .trend-window { height: clamp(31px, 15vh, 78px); }
+      .trend-head { padding-bottom: 2px; }
+      .trend-head h2, .trend-stats, .trend-foot { font-size: 10px; }
+      .trend-foot { padding-top: 2px; }
+      .change-board { margin-top: 0; }
+      .change-card { padding: 4px 3px; gap: 2px; }
+      .change-value { font-size: clamp(14px, 3vw, 23px); }
+      .change-extra { font-size: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .container, #assetSwitchButton, #fullscreenButton, #autoSwitchButton { transition: none; }
+    }
   </style>
 </head>
 <body>
   <canvas id="backgroundChart" aria-hidden="true"></canvas>
   <div class="chart-description" aria-live="polite"></div>
-  <div class="container">
+  <main class="container">
     <div class="asset-label">黄金</div>
-    <div class="price">加载中...</div>
+    <h1 class="price">加载中...</h1>
     <div class="quote-meta">
       <div class="time"></div>
       <div class="status" aria-live="polite">状态加载中...</div>
     </div>
     <div class="history-status" aria-live="polite"></div>
     <div class="wake-note" role="status"></div>
-    <div class="change-board" aria-live="polite">
+    <section class="trend" aria-labelledby="trend-title">
+      <div class="trend-head">
+        <h2 id="trend-title">24 小时走势</h2>
+        <div class="trend-stats"><span id="trend-high"></span><span id="trend-low"></span></div>
+      </div>
+      <div class="trend-window"><p class="trend-empty">等待历史行情</p></div>
+      <div class="trend-foot"><span id="trend-start"></span><span id="trend-end"></span></div>
+    </section>
+    <div class="change-board" role="group" aria-label="选择走势时间范围">
       <div class="change-card active" data-card-period="day" role="button" tabindex="0" aria-pressed="true">
         <span class="indicator" aria-hidden="true"></span>
         <div class="period">过去 24H</div>
@@ -243,7 +327,7 @@
       </div>
     </div>
     <div class="asset-source">World Gold Council · CNY/克</div>
-  </div>
+  </main>
   <button id="autoSwitchButton" type="button" aria-pressed="false" title="仅在 24 小时视图每 5 分钟比较黄金和比特币的 6 小时波动">自动切换</button>
   <button id="assetSwitchButton" aria-haspopup="dialog" aria-controls="assetDialog">黄金 ▾</button>
   <dialog id="assetDialog" aria-labelledby="assetDialogTitle">
@@ -269,6 +353,6 @@
   <script src="price-model.js?v=20260914"></script>
   <script src="market-model.js?v=20261211-auto"></script>
   <script src="chart-layout.js?v=20261009-touch3"></script>
-  <script src="script.js?v=20261211-period"></script>
+  <script src="script.js?v=20261214-monitor"></script>
 </body>
 </html> 

@@ -62,18 +62,22 @@ async function run(browserType, origin, standalone) {
         return type === 'bitcoin' ? text === '82.3K USD/BTC' : type === 'stock' ? text === '242.30 USD/股' : text === '898.63 CNY/克';
       }, type);
     }
-    async function geometry(width, height, inset, left = 0, top = 0) {
+    async function geometry(width, height, inset, left = 0, top = 0, ambient = false) {
       // Check the completed draw for this viewport, rather than a previous frame with the same width.
-      await page.waitForFunction(expected => window.__chartPath?.at(-1).x === expected.width &&
-        window.__chartLabels?.length >= 2 && window.__chartGeometry?.symbol === currentAsset.symbol &&
+      await page.waitForFunction(({ ambient, ...expected }) => window.__chartPath?.length > 1 &&
+        (ambient ? (window.__chartPath.at(-1).x === expected.width && window.__chartLabels?.length >= 2) :
+          (window.__chartPath.at(-1).x < expected.width && document.getElementById('trend-high').textContent.startsWith('最高 '))) &&
+        window.__chartGeometry?.symbol === currentAsset.symbol &&
         Object.entries(expected).every(([name, value]) => window.__chartGeometry?.[name] === value),
-      { width, height, inset, left, top });
+      { width, height, inset, left, top, ambient });
       const g = await page.evaluate(() => {
         const rect = selector => {
           const r = document.querySelector(selector).getBoundingClientRect();
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
         };
         return { canvas: rect('canvas'), content: rect('.container'), price: rect('.price'),
+          trend: rect('.trend-window'), trendTitle: document.getElementById('trend-title').textContent,
+          trendHigh: document.getElementById('trend-high').textContent,
           button: rect('#fullscreenButton'), switcher: rect('#assetSwitchButton'),
           first: window.__chartPath[0].x, last: window.__chartPath.at(-1).x,
           safe: readSafeAreaInsets(), padding: getComputedStyle(document.body).padding,
@@ -81,7 +85,14 @@ async function run(browserType, origin, standalone) {
           plotBottom: Math.max(...window.__chartPath.map(point => point.y)),
           scrollWidth: document.documentElement.scrollWidth, labels: window.__chartLabels, labelBounds: window.__labelBounds };
       });
-      assert.equal(g.first, 0); assert.equal(g.last, width);
+      if (ambient) {
+        assert.equal(g.first, 0); assert.equal(g.last, width);
+      } else {
+        assert.ok(Math.abs(g.first - (g.trend.left - left + 4)) < 0.1, JSON.stringify(g));
+        assert.ok(Math.abs(g.last - (g.trend.right - left - 4)) < 0.1, JSON.stringify(g));
+        assert.ok(g.plotTop >= g.trend.top - top && g.plotBottom <= g.trend.bottom - top, JSON.stringify(g));
+        assert.ok(g.price.bottom < g.trend.top);
+      }
       assert.equal(g.canvas.left, left); assert.equal(g.canvas.top, top);
       assert.equal(g.canvas.width, width); assert.equal(g.canvas.height, height);
       assert.ok(g.content.top >= top && g.content.bottom <= top + height, JSON.stringify(g));
@@ -92,7 +103,7 @@ async function run(browserType, origin, standalone) {
         return GoldChartLayout.lanes(canvas.height, readSafeAreaInsets(),
           { top: content.top - canvas.top, bottom: content.bottom - canvas.top });
       });
-      assert.ok(Math.abs((g.plotBottom - g.plotTop) / (lanes.low - lanes.high) - .72) < .00001, 'plot must retain the smaller amplitude');
+      if (ambient) assert.ok(Math.abs((g.plotBottom - g.plotTop) / (lanes.low - lanes.high) - .72) < .00001, 'ambient plot must retain the smaller amplitude');
       for (const button of [g.button, g.switcher]) {
         assert.ok(button.height >= 44 && button.width >= 44);
         assert.ok(button.left >= left + inset && button.right <= left + width - inset);
@@ -133,7 +144,14 @@ async function run(browserType, origin, standalone) {
         }, { inset, standalone, portrait: width < height });
         const g = await geometry(width, height, inset);
         assert.equal(g.scrollWidth, width);
-        if (type === 'bitcoin') assert.ok(g.labels.every(text => /\d+\.\dK USD/.test(text)));
+        if (type === 'bitcoin') assert.match(g.trendHigh, /\d+\.\dK/);
+        if (type === 'gold' && width === 375) {
+          await page.locator('[data-card-period="week"]').tap();
+          await page.waitForFunction(() => document.getElementById('trend-title').textContent === '7 天走势');
+          assert.equal(await page.locator('[data-card-period="week"]').getAttribute('aria-pressed'), 'true');
+          await page.locator('[data-card-period="day"]').press('Enter');
+          await page.waitForFunction(() => document.getElementById('trend-title').textContent === '24 小时走势');
+        }
         const x = g.button.left + 8, y = g.button.top + g.button.height / 2;
         // Holding a press reproduces the old :active transform/cancelled-click regression.
         await page.mouse.move(x, y); await page.mouse.down();
@@ -143,6 +161,8 @@ async function run(browserType, origin, standalone) {
         await page.mouse.up();
         await page.waitForFunction(() => document.body.classList.contains('fullscreen'));
         assert.equal(await page.locator('#fullscreenButton').getAttribute('aria-pressed'), 'true');
+        const ambientChart = await geometry(width, height, inset, 0, 0, true);
+        if (type === 'bitcoin') assert.ok(ambientChart.labels.every(text => /\d+\.\dK USD/.test(text)));
         await page.touchscreen.tap(width / 2, 2);
         assert.equal(await page.evaluate(() => document.body.classList.contains('fullscreen')), true);
         await page.locator('#assetSwitchButton').tap();

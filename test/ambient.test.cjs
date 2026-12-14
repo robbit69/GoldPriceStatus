@@ -64,7 +64,7 @@ test('change cards end at a newer primary quote but never invent an empty period
   assert.match(values[0].innerHTML, /18\.00/);
   assert.match(values[0].innerHTML, /2\.00%/);
   context.board.render({ day: [[now - 86400000, 900], [now - 600000, 910]] }, { price: 890, timestamp: now - 900000 });
-  assert.match(values[0].innerHTML, /10\.00/, 'an older quote does not replace the curve end');
+  assert.match(values[0].innerHTML, /\+10\.00/, 'an older quote does not replace the curve end');
   context.board.render({ day: [] }, { price: 918, timestamp: now });
   assert.equal(extras[0].textContent, '暂无数据');
 });

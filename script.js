@@ -47,7 +47,7 @@ function setSelectedPeriod(period) {
   }
   selectedPeriod = period;
   updateCardSelectionUI();
-  chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, true);
+  chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, true, lastPrimary);
   autoSwitch.syncPeriod();
 }
 
@@ -299,8 +299,20 @@ const chartRenderer = (() => {
     }
 
     const { width, height } = dimensions;
+    const trend = document.querySelector('.trend-window');
+    const plotInLane = trend && !document.body.classList.contains('fullscreen');
+    const rangeTitle = { day: '24 小时', week: '7 天', month: '30 天' }[selectedPeriod];
+    const highlights = document.getElementById('trend-title');
+    if (highlights) highlights.textContent = rangeTitle + '走势';
+    if (trend) trend.querySelector('.trend-empty').hidden = cachedSeries.length > 0;
+    if (cachedSeries.length === 0 && trend) {
+      for (const id of ['trend-high', 'trend-low', 'trend-start', 'trend-end']) {
+        document.getElementById(id).textContent = '';
+      }
+      trend.querySelector('.trend-empty').textContent = '此时段暂无历史行情';
+    }
     backgroundCtx.clearRect(0, 0, width, height);
-    backgroundCtx.globalAlpha = 0.6;
+    backgroundCtx.globalAlpha = plotInLane ? 0.88 : 0.6;
     document.querySelector('.chart-description').textContent = '';
 
     if (!Array.isArray(cachedSeries) || cachedSeries.length === 0) {
@@ -308,7 +320,6 @@ const chartRenderer = (() => {
     }
 
     const safeArea = readSafeAreaInsets();
-    const availableHeight = Math.max(height - safeArea.top - safeArea.bottom, 1);
 
     const times = cachedSeries.map(([timestamp]) => timestamp);
     const prices = cachedSeries.map(([, price]) => price);
@@ -331,14 +342,28 @@ const chartRenderer = (() => {
     }
     const content = canvasBounds(document.querySelector('.container'));
     const lanes = GoldChartLayout.lanes(height, safeArea, content);
-    const verticalOffset = lanes.plotHigh;
-    const chartHeight = lanes.plotLow - lanes.plotHigh;
+    const lane = plotInLane ? canvasBounds(trend) : null;
+    const verticalOffset = lane ? lane.top + 5 : lanes.plotHigh;
+    const chartHeight = lane ? Math.max(1, lane.height - 10) : lanes.plotLow - lanes.plotHigh;
+    const xMin = lane ? lane.left + 4 : 0;
+    const xMax = lane ? lane.right - 4 : width;
+    if (trend && (progress === 1 || progress === 0)) {
+      const formatValue = value => MarketPriceModel.formatPrice(value, currentAsset);
+      const crossesDate = new Date(minTime).toDateString() !== new Date(maxTime).toDateString();
+      const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
+        ...(selectedPeriod === 'day' && !crossesDate ? {} : { month: 'numeric', day: 'numeric' }),
+        hour: '2-digit', minute: '2-digit', hour12: false
+      });
+      document.getElementById('trend-high').textContent = '最高 ' + formatValue(maxPrice);
+      document.getElementById('trend-low').textContent = '最低 ' + formatValue(minPrice);
+      document.getElementById('trend-start').textContent = timeFormatter.format(minTime);
+      document.getElementById('trend-end').textContent = maxTime === minTime ? '' : timeFormatter.format(maxTime);
+    }
 
     const toX = (timestamp) => {
       const ratio = (timestamp - minTime) / timeRange;
-      // The background spans the screen; only labels and controls avoid the notch.
-      const x = ratio * width;
-      return Math.min(width, Math.max(0, x));
+      const x = lane && minTime === maxTime ? (xMin + xMax) / 2 : xMin + ratio * (xMax - xMin);
+      return Math.min(xMax, Math.max(xMin, x));
     };
     const toY = (price) => {
       const normalized = (price - minPrice) / priceRange;
@@ -357,7 +382,7 @@ const chartRenderer = (() => {
       const y = toY(price);
       backgroundCtx.beginPath();
       backgroundCtx.arc(x, y, 3, 0, Math.PI * 2);
-      backgroundCtx.fillStyle = 'rgba(236, 198, 76, 0.95)';
+      backgroundCtx.fillStyle = lane ? '#82621e' : 'rgba(236, 198, 76, 0.95)';
       backgroundCtx.fill();
       if (progress === 1) drawLabels();
       return;
@@ -380,14 +405,14 @@ const chartRenderer = (() => {
     backgroundCtx.lineWidth = 3.2;
     backgroundCtx.lineJoin = 'round';
     backgroundCtx.lineCap = 'round';
-    backgroundCtx.strokeStyle = 'rgba(236, 198, 76, 0.78)';
+    backgroundCtx.strokeStyle = lane ? '#82621e' : 'rgba(236, 198, 76, 0.78)';
     backgroundCtx.stroke();
 
     // 绘制填充区域
-    const fillBaselineY = height - safeArea.bottom;
-    const gradient = backgroundCtx.createLinearGradient(0, verticalOffset, 0, fillBaselineY + safeArea.bottom);
-    gradient.addColorStop(0, 'rgba(236, 198, 76, 0.26)');
-    gradient.addColorStop(1, 'rgba(236, 198, 76, 0.025)');
+    const fillBaselineY = lane ? lane.bottom : height - safeArea.bottom;
+    const gradient = backgroundCtx.createLinearGradient(0, verticalOffset, 0, fillBaselineY);
+    gradient.addColorStop(0, lane ? '#a4833860' : 'rgba(236, 198, 76, 0.26)');
+    gradient.addColorStop(1, lane ? '#a4833800' : 'rgba(236, 198, 76, 0.025)');
 
     backgroundCtx.beginPath();
     backgroundCtx.moveTo(toX(firstPoint[0]), fillBaselineY);
@@ -407,16 +432,19 @@ const chartRenderer = (() => {
       const extrema = minPrice === maxPrice ? [['最高/最低', maxPrice]] : [['最高', maxPrice], ['最低', minPrice]];
       const descriptions = [];
       for (const [name, value] of extrema) {
-        const point = cachedSeries.find(([, price]) => price === value);
         const text = `${name} ${MarketPriceModel.formatPrice(value, currentAsset)} ${currentCurrency === 'CNY' ? '元' : currentCurrency}`;
+        descriptions.push(text);
+        if (lane) continue;
+        const point = cachedSeries.find(([, price]) => price === value);
         const anchor = { x: toX(point[0]), y: toY(value) };
         // Keep text outside the quote/cards even though the compressed curve runs behind them.
         const labelAnchor = { x: anchor.x, y: value === maxPrice ? lanes.high : lanes.low };
         const label = GoldChartLayout.label(labelAnchor, backgroundCtx.measureText(text).width, width, safeArea,
           [canvasBounds(fullscreenButton), canvasBounds(document.getElementById('assetSwitchButton')),
             canvasBounds(document.getElementById('autoSwitchButton'))], fontSize);
-        backgroundCtx.strokeStyle = '#e35b60';
-        backgroundCtx.fillStyle = '#e35b60';
+        const labelColor = value === maxPrice ? '#e1bd69' : '#b9b7a9';
+        backgroundCtx.strokeStyle = labelColor;
+        backgroundCtx.fillStyle = labelColor;
         backgroundCtx.lineWidth = 1.5;
         backgroundCtx.beginPath();
         backgroundCtx.moveTo(anchor.x, anchor.y);
@@ -425,7 +453,6 @@ const chartRenderer = (() => {
         backgroundCtx.stroke();
         backgroundCtx.textBaseline = 'bottom';
         backgroundCtx.fillText(text, label.x, labelAnchor.y - 6);
-        descriptions.push(text);
       }
       document.querySelector('.chart-description').textContent = `${currentAsset.name}，当前${{day: '24小时', week: '7天', month: '30天'}[selectedPeriod]}，${descriptions.join('，')}，单位${currentCurrency}/${currentAsset.unit}`;
     }
@@ -478,10 +505,17 @@ const chartRenderer = (() => {
   requestStaticDraw();
 
   return {
-    render(seriesByPeriod = {}, period = 'day', shouldAnimate = false) {
+    render(seriesByPeriod = {}, period = 'day', shouldAnimate = false, quote = null) {
       const activePeriod = Object.prototype.hasOwnProperty.call(PERIOD_RANGES, period) ? period : 'day';
       const rawSeries = Array.isArray(seriesByPeriod[activePeriod]) ? seriesByPeriod[activePeriod] : [];
       cachedSeries = rawSeries.filter((point) => Array.isArray(point) && point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]) && point[1] > 0);
+
+      // Never invent a historical period, or let an older quote move the trend backwards.
+      if (cachedSeries.length && Number.isFinite(quote?.timestamp) && Number.isFinite(quote?.price) && quote.price > 0) {
+        const [endTime, endPrice] = cachedSeries.at(-1);
+        if (quote.timestamp > endTime) cachedSeries.push([quote.timestamp, quote.price]);
+        else if (quote.timestamp === endTime && quote.price !== endPrice) cachedSeries[cachedSeries.length - 1] = [quote.timestamp, quote.price];
+      }
 
       if (resizeFrame) {
         cancelAnimationFrame(resizeFrame);
@@ -494,7 +528,7 @@ const chartRenderer = (() => {
         return;
       }
 
-      if (shouldAnimate) {
+      if (shouldAnimate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         lastDrawProgress = 0;
         startAnimation();
       } else {
@@ -594,6 +628,7 @@ async function refreshPrimary(epoch = refreshEpoch) {
   renderPrimary();
   // 主报价每分钟更新而曲线每五分钟更新：卡片终点跟随主报价，避免与大字价格不一致。
   changeBoardRenderer.render(cachedSeriesByPeriod, lastPrimary);
+  chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, false, lastPrimary);
 }
 
 async function refreshHistory(animate, epoch = refreshEpoch) {
@@ -627,7 +662,7 @@ async function refreshHistory(animate, epoch = refreshEpoch) {
   }
   renderPrimary();
   changeBoardRenderer.render(cachedSeriesByPeriod, lastPrimary);
-  chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, animate);
+  chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, animate, lastPrimary);
 }
 
 async function refreshPrices(animate = false) {
@@ -663,7 +698,7 @@ async function refreshMarket(animate, epoch) {
     renderAssetMeta();
     renderPrimary();
     changeBoardRenderer.render(cachedSeriesByPeriod, lastPrimary);
-    chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, animate);
+    chartRenderer.render(cachedSeriesByPeriod, selectedPeriod, animate, lastPrimary);
   } catch (error) {
     if (epoch !== refreshEpoch) return;
     primaryFailed = true;
@@ -715,7 +750,8 @@ const changeBoardRenderer = (() => {
       return null;
     }
     // 起点来自该周期的历史曲线，终点使用看板显示的当前报价。
-    const latestPrice = latestQuote?.price ?? dataPoints.at(-1)[1];
+    const [endTime, endPrice] = dataPoints.at(-1);
+    const latestPrice = latestQuote?.timestamp >= endTime ? latestQuote.price : endPrice;
 
     const startTime = now - duration;
 
@@ -760,8 +796,9 @@ const changeBoardRenderer = (() => {
     const absoluteValue = MarketPriceModel.formatPrice(Math.abs(changeValue), currentAsset);
     const absolutePercent = Math.abs(changePercent).toFixed(2);
     const arrowSymbol = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '▬';
-    const signedValue = changeValue > 0 ? `${absoluteValue}` : changeValue < 0 ? `${absoluteValue}` : absoluteValue;
-    const signedPercent = changePercent > 0 ? `${absolutePercent}%` : changePercent < 0 ? `${absolutePercent}%` : `${absolutePercent}%`;
+    const sign = direction === 'up' ? '+' : direction === 'down' ? '−' : '';
+    const signedValue = sign + absoluteValue;
+    const signedPercent = sign + absolutePercent + '%';
     const valueLines = [signedValue, signedPercent];
     const extraText = `起始价：${MarketPriceModel.formatPrice(baselinePrice, currentAsset)}`;
 
